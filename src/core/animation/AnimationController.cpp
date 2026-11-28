@@ -24,9 +24,7 @@ double AnimationController::totalDurationSeconds() const {
     }
     double total = 0.0;
     for (int i = 0; i < m_doc->frameCount(); ++i) {
-        if (const SpriteSubFrame* sub = m_doc->sprite().displayFrameAt(i)) {
-            total += std::max(0.01f, sub->interval);
-        }
+        total += std::max(0.01f, m_doc->sprite().displayFrameDuration(i));
     }
     return total;
 }
@@ -140,9 +138,8 @@ void AnimationController::scheduleNextTick() {
     if (!m_playing || !m_doc) return;
     int ms = static_cast<int>(std::lround(1000.0 / std::max(0.5, m_fps)));
     if (m_useFrameIntervals) {
-        if (const SpriteSubFrame* sub = m_doc->currentFrame()) {
-            ms = std::max(10, static_cast<int>(std::lround(sub->interval * 1000.0f)));
-        }
+        const float duration = m_doc->sprite().displayFrameDuration(m_doc->currentFrameIndex());
+        ms = std::max(10, static_cast<int>(std::lround(duration * 1000.0f)));
     }
     m_timer.start(std::max(8, ms));
 }

@@ -2,6 +2,7 @@
 
 #include "SprTypes.h"
 
+#include <QByteArray>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -68,6 +69,8 @@ struct SpriteData {
     uint16_t paletteCount = 256;
     std::array<RgbColor, kMaxPaletteSize> palette{};
 
+    // Opaque bytes after the final frame payload; retained for lossless round trips.
+    QByteArray trailingData;
     std::vector<SpriteFrameEntry> frames;
 
     // Flattened frame count (useful for timeline / frame browser when groups exist)
@@ -75,6 +78,8 @@ struct SpriteData {
     // Access display frame by flat index (0..totalDisplayFrames()-1)
     const SpriteSubFrame* displayFrameAt(int flatIndex) const;
     SpriteSubFrame* displayFrameAt(int flatIndex);
+    // SPR_GROUP stores cumulative end times; this returns the duration of one display frame.
+    float displayFrameDuration(int flatIndex) const;
 
     // Locate (entryIndex, subIndex) for a flat index
     bool locateFlatFrame(int flatIndex, int& outEntryIndex, int& outSubIndex) const;

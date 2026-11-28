@@ -32,8 +32,8 @@
       }
     },
     {
-      "name": "macos-universal",
-      "displayName": "macOS Ninja",
+      "name": "macos",
+      "displayName": "macOS Ninja (native architecture)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {

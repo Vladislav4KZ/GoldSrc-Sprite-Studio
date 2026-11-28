@@ -122,8 +122,8 @@ SprReadResult SprReader::readFromBytes(const QByteArray& bytes) {
         res.errorMessage = QStringLiteral("Invalid sprite synchronization type value: %1.").arg(rawSyncType);
         return res;
     }
-    if (numFrames < 0 || numFrames > kMaxFramesLimit) {
-        res.errorMessage = QStringLiteral("Invalid or out-of-range frame count: %1.").arg(numFrames);
+    if (numFrames <= 0 || numFrames > kMaxFramesLimit) {
+        res.errorMessage = QStringLiteral("Invalid or out-of-range frame count: %1 (expected 1..%2).").arg(numFrames).arg(kMaxFramesLimit);
         return res;
     }
     if (maxWidth < 0 || maxHeight < 0 || maxWidth > kMaxDimensionLimit || maxHeight > kMaxDimensionLimit) {
@@ -141,6 +141,11 @@ SprReadResult SprReader::readFromBytes(const QByteArray& bytes) {
     }
     if (paletteCount == 0 || paletteCount > SpriteData::kMaxPaletteSize) {
         res.errorMessage = QStringLiteral("Invalid palette size: %1 (must be between 1 and 256).").arg(paletteCount);
+        return res;
+    }
+    if (rawTexFormat == static_cast<int32_t>(SpriteTexFormat::IndexAlpha) &&
+        paletteCount != SpriteData::kMaxPaletteSize) {
+        res.errorMessage = QStringLiteral("SPR_INDEXALPHA requires a complete 256-color palette because entry 255 stores its tint color.");
         return res;
     }
     if (!reader.hasRemaining(static_cast<qsizetype>(paletteCount) * 3)) {
@@ -203,11 +208,18 @@ SprReadResult SprReader::readFromBytes(const QByteArray& bytes) {
             }
 
             std::vector<float> intervals(static_cast<size_t>(subCount));
+            float previousInterval = 0.0f;
             for (int32_t s = 0; s < subCount; ++s) {
                 if (!reader.readF32LE(intervals[static_cast<size_t>(s)])) {
                     res.errorMessage = QStringLiteral("Failed to read interval %1 in grouped frame %2.").arg(s).arg(i);
                     return res;
                 }
+                const float interval = intervals[static_cast<size_t>(s)];
+                if (!std::isfinite(interval) || interval <= previousInterval) {
+                    res.errorMessage = QStringLiteral("Invalid or non-increasing interval %1 in grouped frame %2.").arg(s).arg(i);
+                    return res;
+                }
+                previousInterval = interval;
             }
 
             SpriteFrameEntry entry;
@@ -229,7 +241,13 @@ SprReadResult SprReader::readFromBytes(const QByteArray& bytes) {
     }
 
     if (reader.remaining() > 0) {
-        res.warnings.append(QStringLiteral("File contains %1 trailing byte(s) after frame data.").arg(reader.remaining()));
+        const qsizetype trailingSize = reader.remaining();
+        sprite.trailingData.resize(trailingSize);
+        if (!reader.readBytes(sprite.trailingData.data(), trailingSize)) {
+            res.errorMessage = QStringLiteral("Failed to preserve trailing data after frame payloads.");
+            return res;
+        }
+        res.warnings.append(QStringLiteral("File contains %1 trailing byte(s); they will be preserved on save.").arg(trailingSize));
     }
 
     res.sprite = std::move(sprite);

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 - C++20 compiler (GCC 11+, Clang 14+, MSVC 2022+, or Apple Clang 14+)
-- CMake 3.21+
+- CMake 3.23+
 - Ninja (recommended) or platform generator
 - Qt 6.2+ (`Core`, `Gui`, `Widgets`, `Svg`, `Concurrent`, `Test`)
 

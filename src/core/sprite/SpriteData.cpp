@@ -49,10 +49,26 @@ SpriteSubFrame* SpriteData::displayFrameAt(int flatIndex) {
     return &frames[ei].subFrames[si];
 }
 
+float SpriteData::displayFrameDuration(int flatIndex) const {
+    int entryIndex = 0;
+    int subIndex = 0;
+    if (!locateFlatFrame(flatIndex, entryIndex, subIndex)) {
+        return 0.0f;
+    }
+
+    const SpriteFrameEntry& entry = frames[entryIndex];
+    const float endTime = entry.subFrames[subIndex].interval;
+    if (!entry.isGroup()) {
+        return endTime;
+    }
+    const float startTime = (subIndex > 0) ? entry.subFrames[subIndex - 1].interval : 0.0f;
+    return endTime - startTime;
+}
+
 void SpriteData::recalculateBounds() {
     int32_t mw = 0;
     int32_t mh = 0;
-    float maxRadiusSq = 0.0f;
+    double maxRadiusSq = 0.0;
 
     for (const auto& entry : frames) {
         for (const auto& sub : entry.subFrames) {
@@ -61,19 +77,19 @@ void SpriteData::recalculateBounds() {
 
             // In GoldSrc (sprgen / Mod_LoadSpriteModel), bounding radius is half-diagonal
             // of the largest extents around the origin.
-            const float left = static_cast<float>(sub.originX);
-            const float right = static_cast<float>(sub.originX + sub.width);
-            const float top = static_cast<float>(sub.originY);
-            const float bottom = static_cast<float>(sub.originY - sub.height);
-            const float maxX = std::max(std::abs(left), std::abs(right));
-            const float maxY = std::max(std::abs(top), std::abs(bottom));
+            const double left = static_cast<double>(sub.originX);
+            const double right = static_cast<double>(sub.originX) + sub.width;
+            const double top = static_cast<double>(sub.originY);
+            const double bottom = static_cast<double>(sub.originY) - sub.height;
+            const double maxX = std::max(std::abs(left), std::abs(right));
+            const double maxY = std::max(std::abs(top), std::abs(bottom));
             maxRadiusSq = std::max(maxRadiusSq, maxX * maxX + maxY * maxY);
         }
     }
 
     maxWidth = mw;
     maxHeight = mh;
-    boundingRadius = std::sqrt(maxRadiusSq);
+    boundingRadius = static_cast<float>(std::sqrt(maxRadiusSq));
 }
 
 SpriteData SpriteData::createEmpty(int width, int height,

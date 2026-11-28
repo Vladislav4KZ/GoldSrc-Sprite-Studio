@@ -63,11 +63,8 @@ SpriteDocument::SpriteDocument(SpriteData data, const QString& filePath, QObject
     : QObject(parent),
       m_sprite(std::move(data)),
       m_filePath(filePath) {
-    if (m_sprite.frames.empty()) {
-        m_sprite = SpriteData::createEmpty();
-    }
     m_secondaryColor = (m_sprite.texFormat == SpriteTexFormat::AlphaTest) ? 255 : 0;
-    m_selectedFrames = {0};
+    m_selectedFrames = frameCount() > 0 ? QList<int>{0} : QList<int>{};
 
     connect(&m_undoStack, &QUndoStack::cleanChanged, this, &SpriteDocument::cleanChanged);
 }
@@ -621,16 +618,29 @@ void SpriteDocument::updateFrameProperties(int flatIndex,
     int ei = 0, si = 0;
     if (!m_sprite.locateFlatFrame(flatIndex, ei, si)) return;
     const auto& cur = m_sprite.frames[ei].subFrames[si];
-    if (cur.originX == originX && cur.originY == originY && qFuzzyCompare(cur.interval, interval)) {
+    const bool isGroup = m_sprite.frames[ei].isGroup();
+    const float previousEnd = (isGroup && si > 0)
+        ? m_sprite.frames[ei].subFrames[si - 1].interval
+        : 0.0f;
+    const float currentDuration = isGroup ? cur.interval - previousEnd : cur.interval;
+    const float newDuration = std::max(0.001f, interval);
+    if (cur.originX == originX && cur.originY == originY && qFuzzyCompare(currentDuration, newDuration)) {
         return;
     }
 
     SpriteData before = m_sprite;
     SpriteData after = m_sprite;
-    auto& target = after.frames[ei].subFrames[si];
+    auto& group = after.frames[ei];
+    auto& target = group.subFrames[si];
     target.originX = originX;
     target.originY = originY;
-    target.interval = std::max(0.001f, interval);
+    target.interval = previousEnd + newDuration;
+    if (isGroup) {
+        const float delta = newDuration - currentDuration;
+        for (size_t i = static_cast<size_t>(si + 1); i < group.subFrames.size(); ++i) {
+            group.subFrames[i].interval += delta;
+        }
+    }
 
     m_undoStack.push(new ReplaceSpriteStateCommand(
         this,
@@ -654,7 +664,7 @@ void SpriteDocument::addEmptyFrame(int insertAfterFlatIndex) {
     sub.height = h;
     sub.originX = ref ? ref->originX : -(w / 2);
     sub.originY = ref ? ref->originY : (h / 2);
-    sub.interval = ref ? ref->interval : 0.1f;
+    sub.interval = ref ? after.displayFrameDuration(m_currentFrame) : 0.1f;
     const uint8_t fillIdx = (after.texFormat == SpriteTexFormat::AlphaTest) ? 255 : 0;
     sub.pixels.assign(static_cast<size_t>(w) * static_cast<size_t>(h), fillIdx);
 
@@ -697,8 +707,13 @@ void SpriteDocument::duplicateFrame(int flatIndex) {
     SpriteData after = m_sprite;
 
     if (after.frames[ei].isGroup()) {
+        const float duplicateDuration = after.displayFrameDuration(flatIndex);
         SpriteSubFrame copy = after.frames[ei].subFrames[si];
+        copy.interval += duplicateDuration;
         after.frames[ei].subFrames.insert(after.frames[ei].subFrames.begin() + si + 1, std::move(copy));
+        for (size_t i = static_cast<size_t>(si + 2); i < after.frames[ei].subFrames.size(); ++i) {
+            after.frames[ei].subFrames[i].interval += duplicateDuration;
+        }
     } else {
         SpriteFrameEntry copyEntry = after.frames[ei];
         after.frames.insert(after.frames.begin() + ei + 1, std::move(copyEntry));
@@ -745,8 +760,12 @@ void SpriteDocument::deleteFrames(const QList<int>& flatIndices) {
     for (int idx : sortedUnique) {
         int ei = 0, si = 0;
         if (after.locateFlatFrame(idx, ei, si)) {
+            const float removedDuration = after.displayFrameDuration(idx);
             if (after.frames[ei].subFrames.size() > 1) {
                 after.frames[ei].subFrames.erase(after.frames[ei].subFrames.begin() + si);
+                for (size_t i = static_cast<size_t>(si); i < after.frames[ei].subFrames.size(); ++i) {
+                    after.frames[ei].subFrames[i].interval -= removedDuration;
+                }
             } else {
                 after.frames.erase(after.frames.begin() + ei);
             }
@@ -786,18 +805,37 @@ void SpriteDocument::moveFrame(int fromFlatIndex, int toFlatIndex) {
     SpriteData after = m_sprite;
 
     if (fromEi == toEi && after.frames[fromEi].isGroup()) {
+        std::vector<float> durations;
+        durations.reserve(after.frames[fromEi].subFrames.size());
+        float previousEnd = 0.0f;
+        for (const auto& sub : after.frames[fromEi].subFrames) {
+            durations.push_back(sub.interval - previousEnd);
+            previousEnd = sub.interval;
+        }
         auto& subs = after.frames[fromEi].subFrames;
         SpriteSubFrame moved = std::move(subs[fromSi]);
+        const float movedDuration = durations[static_cast<size_t>(fromSi)];
         subs.erase(subs.begin() + fromSi);
         subs.insert(subs.begin() + toSi, std::move(moved));
+        durations.erase(durations.begin() + fromSi);
+        durations.insert(durations.begin() + toSi, movedDuration);
+        float cumulative = 0.0f;
+        for (size_t i = 0; i < subs.size(); ++i) {
+            cumulative += durations[i];
+            subs[i].interval = cumulative;
+        }
     } else if (!after.frames[fromEi].isGroup() && !after.frames[toEi].isGroup()) {
         SpriteFrameEntry moved = std::move(after.frames[fromEi]);
         after.frames.erase(after.frames.begin() + fromEi);
         after.frames.insert(after.frames.begin() + toEi, std::move(moved));
     } else {
         SpriteSubFrame moved = after.frames[fromEi].subFrames[fromSi];
+        moved.interval = before.displayFrameDuration(fromFlatIndex);
         if (after.frames[fromEi].subFrames.size() > 1) {
             after.frames[fromEi].subFrames.erase(after.frames[fromEi].subFrames.begin() + fromSi);
+            for (size_t i = static_cast<size_t>(fromSi); i < after.frames[fromEi].subFrames.size(); ++i) {
+                after.frames[fromEi].subFrames[i].interval -= moved.interval;
+            }
         } else {
             after.frames.erase(after.frames.begin() + fromEi);
             if (fromEi < toEi) --toEi;
@@ -1242,6 +1280,10 @@ SpriteDocument::IndexedClipboardData SpriteDocument::copySelection() const {
     clip.width = r.width();
     clip.height = r.height();
     clip.palette = m_sprite.palette;
+    const QImage overlay = customOverlayAt(m_currentFrame);
+    if (!overlay.isNull() && overlay.size() == QSize(sub->width, sub->height)) {
+        clip.customOverlay = overlay.copy(r).convertToFormat(QImage::Format_RGBA8888);
+    }
     clip.pixels.resize(static_cast<size_t>(clip.width) * static_cast<size_t>(clip.height));
     for (int y = 0; y < clip.height; ++y) {
         for (int x = 0; x < clip.width; ++x) {
@@ -1292,6 +1334,15 @@ void SpriteDocument::pastePixels(const IndexedClipboardData& clip, int dstX, int
 
     const bool remapNeeded = (clip.palette != m_sprite.palette);
     const bool isAlpha = (m_sprite.texFormat == SpriteTexFormat::AlphaTest);
+    const bool hasClipOverlay = !clip.customOverlay.isNull() &&
+                                clip.customOverlay.size() == QSize(clip.width, clip.height);
+    const QImage clipOverlay = hasClipOverlay
+        ? clip.customOverlay.convertToFormat(QImage::Format_RGBA8888)
+        : QImage();
+    if (hasClipOverlay && overlayHasPixels(clipOverlay) && newOv.isNull()) {
+        newOv = QImage(sub->width, sub->height, QImage::Format_RGBA8888);
+        newOv.fill(Qt::transparent);
+    }
 
     for (int y = 0; y < clip.height; ++y) {
         const int ty = dstY + y;
@@ -1300,7 +1351,9 @@ void SpriteDocument::pastePixels(const IndexedClipboardData& clip, int dstX, int
             const int tx = dstX + x;
             if (tx < 0 || tx >= sub->width) continue;
             uint8_t srcIdx = clip.pixels[static_cast<size_t>(y) * clip.width + x];
-            if (isAlpha && srcIdx == 255) {
+            const QColor overlayColor = hasClipOverlay ? clipOverlay.pixelColor(x, y) : QColor();
+            const bool hasCustomPixel = overlayColor.isValid() && overlayColor.alpha() > 0;
+            if (isAlpha && srcIdx == 255 && !hasCustomPixel) {
                 continue;
             }
             if (remapNeeded && m_sprite.texFormat != SpriteTexFormat::IndexAlpha) {
@@ -1309,7 +1362,9 @@ void SpriteDocument::pastePixels(const IndexedClipboardData& clip, int dstX, int
             }
             newPixels[static_cast<size_t>(ty) * sub->width + tx] = srcIdx;
             if (!newOv.isNull()) {
-                newOv.setPixelColor(tx, ty, QColor(0, 0, 0, 0));
+                newOv.setPixelColor(tx, ty, hasCustomPixel
+                    ? overlayColor
+                    : QColor(0, 0, 0, 0));
             }
         }
     }
@@ -1402,12 +1457,13 @@ void SpriteDocument::applySpriteSnapshotDirect(const SpriteData& data,
     }
 }
 
-void SpriteDocument::ensurePaletteCoversCustomColorsForSave() {
-    if (!hasAnyCustomOverlays()) return;
+bool SpriteDocument::ensurePaletteCoversCustomColorsForSave(QString* errorMessage) {
+    if (!hasAnyCustomOverlays()) return true;
     if (m_sprite.texFormat == SpriteTexFormat::IndexAlpha) {
-        // IndexAlpha uses palette[255] as tint and indices as alpha
-        m_customOverlays.clear();
-        return;
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Cannot save custom RGB overlay pixels in SPR_INDEXALPHA: this format stores one tint color and per-pixel alpha, not per-pixel RGB. Convert the sprite to another texture format before saving.");
+        }
+        return false;
     }
 
     SpriteData before = m_sprite;
@@ -1449,7 +1505,7 @@ void SpriteDocument::ensurePaletteCoversCustomColorsForSave() {
             std::move(after), m_currentFrame, CustomOverlayMap{},
             ReplaceSpriteStateCommand::Scope::Full,
             QStringLiteral("Resolve Custom Colors")));
-        return;
+        return true;
     }
 
     // 2. Collect remaining missing colors & track non-overlay pixel index usage
@@ -1544,16 +1600,17 @@ void SpriteDocument::ensurePaletteCoversCustomColorsForSave() {
             std::move(after), m_currentFrame, CustomOverlayMap{},
             ReplaceSpriteStateCommand::Scope::Full,
             QStringLiteral("Update Palette with Custom Colors")));
-        return;
+        return true;
     }
 
     // 3. All 255/256 unique slots are actively used in the sprite: regenerate optimal palette
     //    pinning all newly drawn custom colors so the saved sprite contains the needed palette.
     regeneratePaletteFromContent(true, DitherMode::None, QStringLiteral("Regenerate Palette for Save"));
+    return true;
 }
 
 bool SpriteDocument::saveToFile(const QString& filePath, QString* errorMessage) {
-    ensurePaletteCoversCustomColorsForSave();
+    if (!ensurePaletteCoversCustomColorsForSave(errorMessage)) return false;
     if (!SprWriter::writeToFile(m_sprite, filePath, errorMessage)) {
         return false;
     }

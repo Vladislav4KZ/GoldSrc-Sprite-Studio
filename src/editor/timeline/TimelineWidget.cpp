@@ -170,7 +170,7 @@ void TimelineWidget::rebuildFrames() {
                                  .arg(label)
                                  .arg(sub.width)
                                  .arg(sub.height)
-                                 .arg(sub.interval, 0, 'f', 3));
+                                 .arg(sprite.displayFrameDuration(i), 0, 'f', 3));
             m_strip->addItem(item);
         }
         syncCurrentFrame(m_doc->currentFrameIndex());

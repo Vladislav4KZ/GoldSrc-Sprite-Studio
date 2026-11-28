@@ -15,6 +15,7 @@ private slots:
     void testGroupFrameAndIntervalsRoundTrip();
     void testPartialPalettePreservation();
     void testInvalidAndCorruptedFiles();
+    void testWriterRejectsInvalidFrameData();
     void testFileSaveAndReloadRoundTrip();
 };
 
@@ -75,6 +76,14 @@ void TestSpr::testHeaderAndSingleFrameRoundTrip() {
     SprWriteResult wr2 = SprWriter::serializeToBytes(rd.sprite);
     QVERIFY(wr2.ok);
     QCOMPARE(wr2.bytes, wr.bytes);
+
+    QByteArray withTrailingData = wr.bytes;
+    withTrailingData.append("\xDE\xAD", 2);
+    SprReadResult trailingRead = SprReader::readFromBytes(withTrailingData);
+    QVERIFY2(trailingRead.ok, qPrintable(trailingRead.errorMessage));
+    QCOMPARE(trailingRead.sprite.trailingData, QByteArray("\xDE\xAD", 2));
+    SprWriteResult trailingWrite = SprWriter::serializeToBytes(trailingRead.sprite);
+    QCOMPARE(trailingWrite.bytes, withTrailingData);
 }
 
 void TestSpr::testGroupFrameAndIntervalsRoundTrip() {
@@ -107,6 +116,8 @@ void TestSpr::testGroupFrameAndIntervalsRoundTrip() {
     QCOMPARE(rd.sprite.frames[0].subFrames[1].interval, 0.10f);
     QCOMPARE(rd.sprite.frames[0].subFrames[2].originX, -2);
     QCOMPARE(rd.sprite.frames[0].subFrames[2].pixels[0], uint8_t(90));
+    QVERIFY(qAbs(rd.sprite.displayFrameDuration(1) - 0.05f) < 0.00001f);
+    QVERIFY(qAbs(rd.sprite.displayFrameDuration(2) - 0.05f) < 0.00001f);
 }
 
 void TestSpr::testPartialPalettePreservation() {
@@ -165,6 +176,14 @@ void TestSpr::testInvalidAndCorruptedFiles() {
     badPal.writeI32LE(0);
     badPal.writeU16LE(300);
     QVERIFY(!SprReader::readFromBytes(badPal.data()).ok);
+
+    // A SPR file must contain at least one top-level frame entry.
+    QByteArray zeroFrames = wr.bytes;
+    zeroFrames[28] = 0;
+    zeroFrames[29] = 0;
+    zeroFrames[30] = 0;
+    zeroFrames[31] = 0;
+    QVERIFY(!SprReader::readFromBytes(zeroFrames).ok);
 }
 
 void TestSpr::testFileSaveAndReloadRoundTrip() {
@@ -184,5 +203,40 @@ void TestSpr::testFileSaveAndReloadRoundTrip() {
     QCOMPARE(rd.sprite, src);
 }
 
+void TestSpr::testWriterRejectsInvalidFrameData() {
+    SpriteData grouped = SpriteData::createEmpty(4, 4, SpriteTexFormat::Normal);
+    grouped.frames.clear();
+    SpriteFrameEntry entry;
+    entry.type = SpriteFrameType::Group;
+    for (int i = 0; i < 2; ++i) {
+        SpriteSubFrame sub;
+        sub.width = 4;
+        sub.height = 4;
+        sub.pixels.assign(16, static_cast<uint8_t>(i));
+        sub.interval = 0.1f; // Duplicate cumulative endpoint is invalid.
+        entry.subFrames.push_back(sub);
+    }
+    grouped.frames.push_back(entry);
+    grouped.recalculateBounds();
+    QVERIFY(!SprWriter::serializeToBytes(grouped).ok);
+
+    SpriteData single = SpriteData::createEmpty(4, 4, SpriteTexFormat::Normal);
+    const SpriteSubFrame duplicate = single.frames.front().subFrames.front();
+    single.frames.front().subFrames.push_back(duplicate);
+    QVERIFY(!SprWriter::serializeToBytes(single).ok);
+
+    SpriteData shortIndexAlpha = SpriteData::createEmpty(4, 4, SpriteTexFormat::IndexAlpha);
+    shortIndexAlpha.paletteCount = 255;
+    QVERIFY(!SprWriter::serializeToBytes(shortIndexAlpha).ok);
+
+    SpriteData validIndexAlpha = SpriteData::createEmpty(4, 4, SpriteTexFormat::IndexAlpha);
+    SprWriteResult validIndexAlphaBytes = SprWriter::serializeToBytes(validIndexAlpha);
+    QVERIFY(validIndexAlphaBytes.ok);
+    QByteArray shortIndexAlphaBytes = validIndexAlphaBytes.bytes;
+    shortIndexAlphaBytes[40] = static_cast<char>(255);
+    shortIndexAlphaBytes[41] = 0;
+    shortIndexAlphaBytes.remove(42 + 255 * 3, 3);
+    QVERIFY(!SprReader::readFromBytes(shortIndexAlphaBytes).ok);
+}
 QTEST_MAIN(TestSpr)
 #include "test_spr.moc"

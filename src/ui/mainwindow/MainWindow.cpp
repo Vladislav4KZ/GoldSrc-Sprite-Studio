@@ -348,7 +348,7 @@ void MainWindow::createActionsAndMenus() {
     reg(m_actCenterOrigin, QStringLiteral("frame.center_origin"), catFrame, QStringLiteral("prop.center_origin"), QKeySequence(), [this]() {
         if (auto* d = currentDocument(); d && d->currentFrame()) {
             const auto* sub = d->currentFrame();
-            d->updateFrameProperties(d->currentFrameIndex(), -(sub->width / 2), sub->height / 2, sub->interval,
+            d->updateFrameProperties(d->currentFrameIndex(), -(sub->width / 2), sub->height / 2, d->sprite().displayFrameDuration(d->currentFrameIndex()),
                                      QStringLiteral("Center Frame Origin"));
         }
     });

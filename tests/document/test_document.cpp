@@ -5,6 +5,7 @@
 #include "core/sprite/SpriteRenderer.h"
 #include "editor/tools/DrawingTools.h"
 #include "io/spr/SprReader.h"
+#include "io/spr/SprWriter.h"
 
 using namespace gss;
 
@@ -16,6 +17,9 @@ private slots:
     void testDrawingTools();
     void testFormatRendering();
     void testCustomColorsAndSavePaletteBaking();
+    void testGroupFrameIntervalsStayValidAfterEdits();
+    void testClipboardPreservesCustomOverlay();
+    void testIndexAlphaSaveDoesNotDiscardCustomOverlay();
 };
 
 void TestDocument::testFrameOperationsAndUndoRedo() {
@@ -181,6 +185,93 @@ void TestDocument::testCustomColorsAndSavePaletteBaking() {
     QVERIFY2(loaded2.ok, qPrintable(loaded2.errorMessage));
     const uint8_t rareSavedIdx = loaded2.sprite.frames[0].subFrames[0].pixelAt(0, 0);
     QCOMPARE(loaded2.sprite.palette[rareSavedIdx], (RgbColor{12, 250, 211}));
+}
+
+void TestDocument::testGroupFrameIntervalsStayValidAfterEdits() {
+    SpriteData sprite = SpriteData::createEmpty(4, 4, SpriteTexFormat::Normal);
+    sprite.frames.clear();
+
+    SpriteFrameEntry group;
+    group.type = SpriteFrameType::Group;
+    for (float endpoint : {0.125f, 0.375f, 0.75f}) {
+        SpriteSubFrame sub;
+        sub.width = 4;
+        sub.height = 4;
+        sub.pixels.assign(16, 1);
+        sub.interval = endpoint;
+        group.subFrames.push_back(sub);
+    }
+    sprite.frames.push_back(group);
+
+    SpriteDocument doc(sprite);
+    QCOMPARE(doc.sprite().displayFrameDuration(0), 0.125f);
+    QCOMPARE(doc.sprite().displayFrameDuration(1), 0.25f);
+    QCOMPARE(doc.sprite().displayFrameDuration(2), 0.375f);
+
+    doc.duplicateFrame(1);
+    QCOMPARE(doc.sprite().frames[0].subFrames[2].interval, 0.625f);
+    QCOMPARE(doc.sprite().frames[0].subFrames[3].interval, 1.0f);
+    QVERIFY(SprWriter::serializeToBytes(doc.sprite()).ok);
+
+    doc.deleteFrames({1});
+    QCOMPARE(doc.sprite().frames[0].subFrames[1].interval, 0.375f);
+    QCOMPARE(doc.sprite().frames[0].subFrames[2].interval, 0.75f);
+    QVERIFY(SprWriter::serializeToBytes(doc.sprite()).ok);
+
+    doc.moveFrame(0, 2);
+    QCOMPARE(doc.sprite().frames[0].subFrames[0].interval, 0.25f);
+    QCOMPARE(doc.sprite().frames[0].subFrames[1].interval, 0.625f);
+    QCOMPARE(doc.sprite().frames[0].subFrames[2].interval, 0.75f);
+    QVERIFY(SprWriter::serializeToBytes(doc.sprite()).ok);
+
+    const SpriteSubFrame* editedFrame = doc.sprite().displayFrameAt(1);
+    QVERIFY(editedFrame != nullptr);
+    doc.updateFrameProperties(1, editedFrame->originX, editedFrame->originY,
+                              0.5f, QStringLiteral("Edit Group Frame Duration"));
+    QCOMPARE(doc.sprite().frames[0].subFrames[1].interval, 0.75f);
+    QCOMPARE(doc.sprite().frames[0].subFrames[2].interval, 0.875f);
+    QVERIFY(SprWriter::serializeToBytes(doc.sprite()).ok);
+}
+
+void TestDocument::testClipboardPreservesCustomOverlay() {
+    SpriteDocument doc(SpriteData::createEmpty(8, 8, SpriteTexFormat::Normal));
+    const QColor custom(23, 187, 91);
+    std::vector<uint8_t> oldPixels = doc.currentFrame()->pixels;
+    std::vector<uint8_t> newPixels = oldPixels;
+    QImage oldOverlay;
+    QImage newOverlay(8, 8, QImage::Format_RGBA8888);
+    newOverlay.fill(Qt::transparent);
+    DrawingTools::drawBrushStampWithOverlay(newPixels, newOverlay, 8, 8, 2, 2, 1,
+                                            doc.primaryColorIndex(), custom);
+    doc.commitFramePixels(0, oldPixels, newPixels, oldOverlay, newOverlay, QStringLiteral("Draw custom pixel"));
+
+    doc.setSelectionRect(QRect(2, 2, 1, 1));
+    const auto clip = doc.copySelection();
+    QVERIFY(!clip.customOverlay.isNull());
+    doc.pastePixels(clip, 5, 5);
+    QCOMPARE(doc.pixelDisplayColor(0, 5, 5), custom);
+}
+
+void TestDocument::testIndexAlphaSaveDoesNotDiscardCustomOverlay() {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+
+    SpriteDocument doc(SpriteData::createEmpty(8, 8, SpriteTexFormat::IndexAlpha));
+    const QColor custom(25, 190, 220);
+    std::vector<uint8_t> oldPixels = doc.currentFrame()->pixels;
+    std::vector<uint8_t> newPixels = oldPixels;
+    QImage oldOverlay;
+    QImage newOverlay(8, 8, QImage::Format_RGBA8888);
+    newOverlay.fill(Qt::transparent);
+    DrawingTools::drawBrushStampWithOverlay(newPixels, newOverlay, 8, 8, 2, 2, 1,
+                                            doc.primaryColorIndex(), custom);
+    doc.commitFramePixels(0, oldPixels, newPixels, oldOverlay, newOverlay, QStringLiteral("Draw custom pixel"));
+
+    QString error;
+    const QString path = tmp.filePath(QStringLiteral("indexalpha.spr"));
+    QVERIFY(!doc.saveToFile(path, &error));
+    QVERIFY(error.contains(QStringLiteral("SPR_INDEXALPHA")));
+    QVERIFY(doc.hasAnyCustomOverlays());
 }
 
 QTEST_MAIN(TestDocument)

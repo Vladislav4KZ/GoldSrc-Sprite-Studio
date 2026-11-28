@@ -24,6 +24,7 @@ GoldSrc sprites use the `IDSP` format version `2` stored in little-endian byte o
 Each entry starts with `int32 frameType`:
 - `0` (`SPR_SINGLE`): `int32 originX`, `int32 originY`, `int32 width`, `int32 height`, `uint8 pixels[width * height]`
 - `1` (`SPR_GROUP`): `int32 numSubFrames`, `float32 intervals[numSubFrames]`, followed by `numSubFrames` single-frame payloads.
+  Group intervals are cumulative end times measured from the beginning of the group, not individual frame durations. They must be finite and strictly increasing; a frame's duration is the difference between its endpoint and the preceding endpoint (or zero for the first frame).
 
 ## Texture Format Transparency Semantics
 - **`SPR_NORMAL` (0)**: All 256 indices are opaque RGB colors from the palette.

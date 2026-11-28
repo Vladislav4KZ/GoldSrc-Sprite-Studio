@@ -12,6 +12,7 @@ class TestImage : public QObject {
 private slots:
     void testPngBmpTgaRoundTrip();
     void testTgaUncompressedAndCorrupted();
+    void testTgaAlphaAttributeBits();
     void testSpriteSheetSlicingAndBuilding();
     void testMetadataSidecarRoundTrip();
 };
@@ -68,6 +69,27 @@ void TestImage::testTgaUncompressedAndCorrupted() {
     // Corrupted / truncated TGA
     QVERIFY(!TgaCodec::decodeFromBytes(rawTga.left(10)).ok);
     QVERIFY(!TgaCodec::decodeFromBytes(rawTga.left(24)).ok);
+}
+
+void TestImage::testTgaAlphaAttributeBits() {
+    QByteArray tga(22, '\0');
+    tga[2] = 2;       // Uncompressed true-color image.
+    tga[12] = 1;      // Width = 1.
+    tga[14] = 1;      // Height = 1.
+    tga[16] = 32;     // 32 bits per pixel.
+    tga[17] = 0;      // No attribute (alpha) bits.
+    tga[18] = 30;     // B
+    tga[19] = 20;     // G
+    tga[20] = 10;     // R
+    tga[21] = 0;      // Unused byte must not become transparency.
+    TgaDecodeResult decoded = TgaCodec::decodeFromBytes(tga);
+    QVERIFY2(decoded.ok, qPrintable(decoded.errorMessage));
+    QCOMPARE(decoded.image.pixelColor(0, 0), QColor(10, 20, 30, 255));
+
+    tga[17] = 8;      // Eight attribute bits: the fourth byte is alpha.
+    decoded = TgaCodec::decodeFromBytes(tga);
+    QVERIFY(decoded.ok);
+    QCOMPARE(decoded.image.pixelColor(0, 0).alpha(), 0);
 }
 
 void TestImage::testSpriteSheetSlicingAndBuilding() {

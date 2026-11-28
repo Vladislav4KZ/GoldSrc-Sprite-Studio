@@ -148,6 +148,7 @@ public:
         int height = 0;
         std::vector<uint8_t> pixels;
         std::array<RgbColor, 256> palette{};
+        QImage customOverlay;
     };
     IndexedClipboardData copySelection() const;
     IndexedClipboardData cutSelection();
@@ -188,7 +189,7 @@ private:
                                      const std::array<RgbColor, 256>& palette,
                                      SpriteTexFormat fmt);
     void refreshActiveColorBindings();
-    void ensurePaletteCoversCustomColorsForSave();
+    bool ensurePaletteCoversCustomColorsForSave(QString* errorMessage);
 
     SpriteData m_sprite;
     CustomOverlayMap m_customOverlays;

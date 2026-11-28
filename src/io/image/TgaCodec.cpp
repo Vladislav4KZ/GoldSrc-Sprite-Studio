@@ -178,14 +178,14 @@ TgaDecodeResult TgaCodec::decodeFromBytes(const QByteArray& bytes) {
                 }
             } else if (baseType == 3) {
                 r = g = b = sp[0];
-                a = (bytesPerPixel == 2) ? sp[1] : 255;
+                a = (bytesPerPixel == 2 && hasAlphaAttr) ? sp[1] : 255;
             } else {
                 if (bytesPerPixel == 2) {
                     unpack16Bit(readU16LE(sp), r, g, b, a, pixelDepth == 16 && hasAlphaAttr);
                 } else if (bytesPerPixel == 3) {
                     b = sp[0]; g = sp[1]; r = sp[2]; a = 255;
                 } else {
-                    b = sp[0]; g = sp[1]; r = sp[2]; a = sp[3];
+                    b = sp[0]; g = sp[1]; r = sp[2]; a = hasAlphaAttr ? sp[3] : 255;
                 }
             }
 

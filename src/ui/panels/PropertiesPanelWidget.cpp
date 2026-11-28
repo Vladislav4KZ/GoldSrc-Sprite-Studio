@@ -152,7 +152,7 @@ PropertiesPanelWidget::PropertiesPanelWidget(QWidget* parent)
         m_doc->updateFrameProperties(m_doc->currentFrameIndex(),
                                      -(sub->width / 2),
                                      sub->height / 2,
-                                     sub->interval,
+                                     m_doc->sprite().displayFrameDuration(m_doc->currentFrameIndex()),
                                      QStringLiteral("Center Frame Origin"));
     });
 
@@ -199,7 +199,7 @@ void PropertiesPanelWidget::refreshFromDocument() {
             m_frameSizeVal->setText(QStringLiteral("%1 x %2 px").arg(sub.width).arg(sub.height));
             m_originXSpin->setValue(sub.originX);
             m_originYSpin->setValue(sub.originY);
-            m_intervalSpin->setValue(sub.interval);
+            m_intervalSpin->setValue(m_doc->sprite().displayFrameDuration(m_doc->currentFrameIndex()));
             m_groupInfoVal->setText(entry.isGroup()
                                         ? trKey(QStringLiteral("prop.group_frame")).arg(ei + 1).arg(si + 1).arg(entry.subFrames.size())
                                         : trKey(QStringLiteral("prop.single_frame")));
