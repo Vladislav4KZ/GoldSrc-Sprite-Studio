@@ -1,0 +1,19 @@
+# Build artifacts
+build/
+out/
+cmake-build-*/
+dist/
+coverage/
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+*.user
+.vscode/
+.idea/
+*.log
+*.swp
+
+# Environment
+.env*
+!.env.example

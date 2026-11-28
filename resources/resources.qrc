@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>translations/en.json</file>
+        <file>translations/ru.json</file>
+        <file>icons/check.svg</file>
+    </qresource>
+</RCC>
