@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GoldSrc Sprite Studio
+Comment=Half-Life GoldSrc sprite editor
+Exec=GoldSrcSpriteStudio %F
+Terminal=false
+Icon=goldsrc-sprite-studio
+Categories=Graphics;2DGraphics;
+MimeType=application/x-goldsrc-spr;
