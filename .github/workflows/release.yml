@@ -17,6 +17,7 @@ jobs:
   build-windows:
     name: Windows (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +62,7 @@ jobs:
             -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" \
             -DBUILD_TESTING=ON
           cmake --build build --parallel
-          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --timeout 60
 
       - name: Deploy Qt and package portable build
         run: |
@@ -93,6 +94,7 @@ jobs:
   build-linux:
     name: Linux AppImage (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -110,7 +112,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             cmake ninja-build g++ \
-            qt6-base-dev qt6-svg-dev \
+            qt6-base-dev libqt6svg6-dev \
             libgl1-mesa-dev desktop-file-utils librsvg2-bin
 
       - name: Configure, build and test
@@ -119,7 +121,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=ON
           cmake --build build --parallel
-          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --timeout 60
 
       - name: Install linuxdeploy
         shell: bash
@@ -176,6 +178,7 @@ jobs:
   build-macos:
     name: macOS (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -202,7 +205,7 @@ jobs:
             -DCMAKE_PREFIX_PATH="$qt_prefix" \
             -DBUILD_TESTING=ON
           cmake --build build/macos --parallel
-          QT_QPA_PLATFORM=offscreen ctest --test-dir build/macos --output-on-failure
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build/macos --output-on-failure --timeout 60
 
       - name: Deploy Qt and create DMG
         shell: bash
@@ -229,6 +232,7 @@ jobs:
   build-freebsd:
     name: FreeBSD (${{ matrix.arch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -269,6 +273,7 @@ jobs:
       - build-macos
       - build-freebsd
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

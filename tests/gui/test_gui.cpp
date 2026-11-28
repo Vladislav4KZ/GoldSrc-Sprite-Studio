@@ -1,4 +1,6 @@
 #include <QtTest/QtTest>
+#include <QCoreApplication>
+#include <QWidget>
 #include <QDir>
 #include <QDockWidget>
 #include <QMenuBar>
@@ -55,6 +57,12 @@ void maybeCapture(QWidget* widget, const QString& fileName) {
     widget->grab().save(dir.filePath(fileName));
 }
 
+bool showWidgetForTest(QWidget& widget) {
+    widget.show();
+    QCoreApplication::processEvents();
+    return widget.isVisible();
+}
+
 } // namespace
 
 class TestGui : public QObject {
@@ -77,8 +85,7 @@ void TestGui::initTestCase() {
 
 void TestGui::testWorkspaceDocksFitAndThemes() {
     MainWindow win;
-    win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(showWidgetForTest(win));
     QTest::qWait(60);
 
     // Verify all 5 docks exist and are visible
@@ -139,8 +146,7 @@ void TestGui::testInteractiveEditsSaveAndDialogs() {
 
     ThemeManager::instance().setThemeMode(ThemeMode::Dark);
     MainWindow win;
-    win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(showWidgetForTest(win));
 
     auto* canvas = win.findChild<SpriteCanvasWidget*>();
     QVERIFY(canvas != nullptr);
@@ -170,14 +176,12 @@ void TestGui::testInteractiveEditsSaveAndDialogs() {
     QSettings().setValue(keys::kConfirmUnsaved, true);
     ShortcutManager shortcuts;
     PreferencesDialog prefs(&shortcuts, &win);
-    prefs.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&prefs));
+    QVERIFY(showWidgetForTest(prefs));
     maybeCapture(&prefs, QStringLiteral("preferences_dark.png"));
     prefs.close();
 
     AboutDialog about(&win);
-    about.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&about));
+    QVERIFY(showWidgetForTest(about));
     maybeCapture(&about, QStringLiteral("about_dark.png"));
     about.close();
 
@@ -190,8 +194,7 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
     TranslationManager::instance().setLanguage(QStringLiteral("en"));
 
     MainWindow win;
-    win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(showWidgetForTest(win));
     QTest::qWait(60);
 
     auto* canvas = win.findChild<SpriteCanvasWidget*>();

@@ -690,10 +690,15 @@ void SpriteDocument::addEmptyFrame(int insertAfterFlatIndex) {
         afterOv[(idx >= targetFlat) ? (idx + 1) : idx] = img;
     }
 
+    const int totalFrames = after.totalDisplayFrames();
+    const int nextFrame = totalFrames > 0
+        ? std::clamp(targetFlat, 0, totalFrames - 1)
+        : 0;
+
     m_undoStack.push(new ReplaceSpriteStateCommand(
         this,
         std::move(before), m_currentFrame, std::move(beforeOv),
-        std::move(after), std::clamp(targetFlat, 0, after.totalDisplayFrames() - 1), std::move(afterOv),
+        std::move(after), nextFrame, std::move(afterOv),
         ReplaceSpriteStateCommand::Scope::FrameList,
         QStringLiteral("Add Frame")));
 }
@@ -935,10 +940,15 @@ void SpriteDocument::insertImportedFrames(const std::vector<SpriteSubFrame>& fra
         shiftedOv[(idx >= targetFlat) ? (idx + addedCount) : idx] = img;
     }
 
+    const int totalFrames = after.totalDisplayFrames();
+    const int nextFrame = totalFrames > 0
+        ? std::clamp(targetFlat, 0, totalFrames - 1)
+        : 0;
+
     m_undoStack.push(new ReplaceSpriteStateCommand(
         this,
         std::move(before), m_currentFrame, std::move(beforeOv),
-        std::move(after), std::clamp(targetFlat, 0, after.totalDisplayFrames() - 1), std::move(shiftedOv),
+        std::move(after), nextFrame, std::move(shiftedOv),
         ReplaceSpriteStateCommand::Scope::Full,
         actionText));
 }

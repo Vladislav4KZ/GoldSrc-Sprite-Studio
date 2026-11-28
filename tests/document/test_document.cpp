@@ -13,6 +13,7 @@ class TestDocument : public QObject {
     Q_OBJECT
 private slots:
     void testFrameOperationsAndUndoRedo();
+    void testInsertImportedFramesSelectsInsertedFrame();
     void testImageTransformsAndCrop();
     void testDrawingTools();
     void testFormatRendering();
@@ -48,6 +49,20 @@ void TestDocument::testFrameOperationsAndUndoRedo() {
     }
     QCOMPARE(doc.frameCount(), 1);
     QVERIFY(!doc.isModified());
+}
+
+void TestDocument::testInsertImportedFramesSelectsInsertedFrame() {
+    SpriteDocument doc;
+    SpriteSubFrame importedFrame = *doc.currentFrame();
+    importedFrame.pixels.assign(importedFrame.pixels.size(), uint8_t(42));
+
+    doc.insertImportedFrames({importedFrame}, nullptr, false, 0,
+                             QStringLiteral("Import Frame"));
+
+    QCOMPARE(doc.frameCount(), 2);
+    QCOMPARE(doc.currentFrameIndex(), 0);
+    QCOMPARE(doc.currentFrame()->pixelAt(0, 0), uint8_t(42));
+    QCOMPARE(doc.sprite().displayFrameAt(1)->pixelAt(0, 0), uint8_t(0));
 }
 
 void TestDocument::testImageTransformsAndCrop() {
