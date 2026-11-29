@@ -6,8 +6,17 @@ function(add_gss_test target_name source_file)
     else()
         add_test(NAME ${target_name} COMMAND ${target_name})
     endif()
+
+    # Windows CI hangs before QtTest starts when the offscreen QPA plugin is
+    # selected. Use Qt's headless minimal plugin for this QWidget test instead.
+    if(WIN32 AND target_name STREQUAL "test_gui")
+        set(test_qpa_plugin "minimal")
+    else()
+        set(test_qpa_plugin "offscreen")
+    endif()
+
     set_tests_properties(${target_name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=${test_qpa_plugin}"
         TIMEOUT 60
     )
 endfunction()
