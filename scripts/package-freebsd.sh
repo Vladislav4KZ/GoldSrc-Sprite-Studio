@@ -19,6 +19,9 @@ case "$(uname -m)" in
 esac
 
 QT_PATHS=$(command -v qtpaths6 || command -v qtpaths || true)
+if [ -z "$QT_PATHS" ] && [ -x /usr/local/lib/qt6/bin/qtpaths6 ]; then
+    QT_PATHS=/usr/local/lib/qt6/bin/qtpaths6
+fi
 if [ -z "$QT_PATHS" ]; then
     echo "qtpaths6 was not found. Install the Qt 6 base package." >&2
     exit 1

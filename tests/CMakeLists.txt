@@ -1,7 +1,11 @@
 function(add_gss_test target_name source_file)
     add_executable(${target_name} ${source_file})
     target_link_libraries(${target_name} PRIVATE goldsrc_editor Qt6::Test)
-    add_test(NAME ${target_name} COMMAND ${target_name})
+    if(target_name STREQUAL "test_gui")
+        add_test(NAME ${target_name} COMMAND ${target_name} -v2)
+    else()
+        add_test(NAME ${target_name} COMMAND ${target_name})
+    endif()
     set_tests_properties(${target_name} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 60
