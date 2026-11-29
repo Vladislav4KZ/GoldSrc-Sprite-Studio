@@ -135,7 +135,15 @@ MainWindow::MainWindow(QWidget* parent)
     updateActionStates();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+    // Closed documents may still be awaiting deleteLater() when the window is
+    // destroyed. Their undo stacks emit signals from their destructors, so
+    // disconnect them before QWidget starts deleting the child widgets.
+    for (SpriteDocument* doc : findChildren<SpriteDocument*>()) {
+        disconnect(doc, nullptr, this, nullptr);
+        disconnect(doc->undoStack(), nullptr, this, nullptr);
+    }
+}
 
 void MainWindow::createDocks() {
     m_toolsDock = new QDockWidget(this);

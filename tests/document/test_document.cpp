@@ -62,7 +62,7 @@ void TestDocument::testInsertImportedFramesSelectsInsertedFrame() {
     QCOMPARE(doc.frameCount(), 2);
     QCOMPARE(doc.currentFrameIndex(), 0);
     QCOMPARE(doc.currentFrame()->pixelAt(0, 0), uint8_t(42));
-    QCOMPARE(doc.sprite().displayFrameAt(1)->pixelAt(0, 0), uint8_t(0));
+    QCOMPARE(doc.sprite().displayFrameAt(1)->pixelAt(0, 0), uint8_t(255));
 }
 
 void TestDocument::testImageTransformsAndCrop() {

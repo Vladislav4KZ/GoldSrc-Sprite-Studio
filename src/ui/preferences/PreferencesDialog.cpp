@@ -310,7 +310,9 @@ void PreferencesDialog::populateShortcutsTable() {
         m_shortcutTable->setItem(r, 1, cmdItem);
 
         auto* edit = new QKeySequenceEdit(e.currentShortcut, m_shortcutTable);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
         edit->setClearButtonEnabled(true);
+#endif
         connect(edit, &QKeySequenceEdit::keySequenceChanged, this, [this, id = e.id, edit](const QKeySequence& seq) {
             if (!m_shortcuts) return;
             const QString conflict = m_shortcuts->findConflict(id, seq);
