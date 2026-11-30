@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
+#include <QApplication>
 #include <QCoreApplication>
+#include <cstdio>
 #include <QWidget>
 #include <QDir>
 #include <QDockWidget>
@@ -27,6 +29,11 @@
 using namespace gss;
 
 namespace {
+
+void logTestProgress(const char* message) {
+    std::fprintf(stderr, "[test_gui] %s\n", message);
+    std::fflush(stderr);
+}
 
 void paintSampleSpriteFrame(SpriteDocument* doc, int frameIdx, int variant) {
     const SpriteSubFrame* sub = doc->sprite().displayFrameAt(frameIdx);
@@ -58,8 +65,11 @@ void maybeCapture(QWidget* widget, const QString& fileName) {
 }
 
 bool showWidgetForTest(QWidget& widget) {
+    logTestProgress("showWidgetForTest: before widget.show()");
     widget.show();
+    logTestProgress("showWidgetForTest: after widget.show()");
     QCoreApplication::processEvents();
+    logTestProgress("showWidgetForTest: after processEvents()");
     return widget.isVisible();
 }
 
@@ -75,25 +85,35 @@ private slots:
 };
 
 void TestGui::initTestCase() {
+    logTestProgress("initTestCase: begin");
     QStandardPaths::setTestModeEnabled(true);
     QSettings().clear();
+    logTestProgress("initTestCase: settings cleared");
     TranslationManager::instance().initialize();
+    logTestProgress("initTestCase: translations initialized");
     TranslationManager::instance().setLanguage(QStringLiteral("en"));
     ThemeManager::instance().setThemeMode(ThemeMode::Light);
     ThemeManager::instance().initialize();
+    logTestProgress("initTestCase: theme initialized; complete");
 }
 
 void TestGui::testWorkspaceDocksFitAndThemes() {
+    logTestProgress("testWorkspaceDocksFitAndThemes: begin");
     MainWindow win;
+    logTestProgress("testWorkspaceDocksFitAndThemes: MainWindow constructed");
     QVERIFY(showWidgetForTest(win));
+    logTestProgress("testWorkspaceDocksFitAndThemes: MainWindow shown");
     QTest::qWait(60);
 
-    // Verify all 5 docks exist and are visible
+    // Verify all 5 docks exist and are visible    logTestProgress("testWorkspaceDocksFitAndThemes: initial wait complete");
+
+
     const auto docks = win.findChildren<QDockWidget*>();
     QVERIFY(docks.size() >= 5);
     for (auto* d : docks) {
         QVERIFY2(d->isVisible(), qPrintable(d->objectName()));
     }
+    logTestProgress("testWorkspaceDocksFitAndThemes: docks verified");
 
     // Verify menus and toolbar
     QVERIFY(win.menuBar()->actions().size() == 11);
@@ -104,6 +124,7 @@ void TestGui::testWorkspaceDocksFitAndThemes() {
     QVERIFY(canvas != nullptr);
     QVERIFY2(canvas->zoomFactor() >= 4.0,
              qPrintable(QStringLiteral("Expected initial zoom >= 4.0, got %1").arg(canvas->zoomFactor())));
+    logTestProgress("testWorkspaceDocksFitAndThemes: canvas layout verified");
 
     // Populate 3 visually rich frames on the active document
     SpriteDocument* doc = canvas->document();
@@ -117,36 +138,45 @@ void TestGui::testWorkspaceDocksFitAndThemes() {
     doc->setPrimaryColorIndex(224);
     doc->setSecondaryColorIndex(255);
     QTest::qWait(40);
+    logTestProgress("testWorkspaceDocksFitAndThemes: sample frames populated");
 
     // Capture Light + English
     ThemeManager::instance().setThemeMode(ThemeMode::Light);
     TranslationManager::instance().setLanguage(QStringLiteral("en"));
     maybeCapture(&win, QStringLiteral("main_light_en.png"));
+    logTestProgress("testWorkspaceDocksFitAndThemes: light theme captured");
 
     // Switch to Dark + English and verify state + capture
     ThemeManager::instance().setThemeMode(ThemeMode::Dark);
     QVERIFY(ThemeManager::instance().isDarkActive());
     maybeCapture(&win, QStringLiteral("main_dark_en.png"));
+    logTestProgress("testWorkspaceDocksFitAndThemes: dark theme captured");
 
     // Switch to Russian + Dark and verify menu text updated + capture
     QVERIFY(TranslationManager::instance().setLanguage(QStringLiteral("ru")));
     QCOMPARE(win.menuBar()->actions().first()->text(), QStringLiteral("&Файл"));
     maybeCapture(&win, QStringLiteral("main_dark_ru.png"));
+    logTestProgress("testWorkspaceDocksFitAndThemes: Russian UI verified");
 
     // Restore English + avoid unsaved modal on close
     QVERIFY(TranslationManager::instance().setLanguage(QStringLiteral("en")));
     QSettings().setValue(keys::kConfirmUnsaved, false);
+    logTestProgress("testWorkspaceDocksFitAndThemes: before MainWindow close");
     win.close();
+    logTestProgress("testWorkspaceDocksFitAndThemes: complete");
 }
 
 void TestGui::testInteractiveEditsSaveAndDialogs() {
+    logTestProgress("testInteractiveEditsSaveAndDialogs: begin");
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     const QString sprPath = tmp.filePath(QStringLiteral("sample_ui.spr"));
 
     ThemeManager::instance().setThemeMode(ThemeMode::Dark);
     MainWindow win;
+    logTestProgress("testInteractiveEditsSaveAndDialogs: MainWindow constructed");
     QVERIFY(showWidgetForTest(win));
+    logTestProgress("testInteractiveEditsSaveAndDialogs: MainWindow shown");
 
     auto* canvas = win.findChild<SpriteCanvasWidget*>();
     QVERIFY(canvas != nullptr);
@@ -171,30 +201,42 @@ void TestGui::testInteractiveEditsSaveAndDialogs() {
     SprReadResult loaded = SprReader::readFromFile(sprPath);
     QVERIFY2(loaded.ok, qPrintable(loaded.errorMessage));
     QCOMPARE(loaded.sprite.totalDisplayFrames(), 2);
+    logTestProgress("testInteractiveEditsSaveAndDialogs: save and reload verified");
 
     // Instantiate PreferencesDialog and AboutDialog non-blockingly and capture Preferences
     QSettings().setValue(keys::kConfirmUnsaved, true);
     ShortcutManager shortcuts;
     PreferencesDialog prefs(&shortcuts, &win);
+    logTestProgress("testInteractiveEditsSaveAndDialogs: PreferencesDialog constructed");
     QVERIFY(showWidgetForTest(prefs));
+    logTestProgress("testInteractiveEditsSaveAndDialogs: PreferencesDialog shown");
     maybeCapture(&prefs, QStringLiteral("preferences_dark.png"));
     prefs.close();
+    logTestProgress("testInteractiveEditsSaveAndDialogs: PreferencesDialog closed");
 
     AboutDialog about(&win);
+    logTestProgress("testInteractiveEditsSaveAndDialogs: AboutDialog constructed");
     QVERIFY(showWidgetForTest(about));
+    logTestProgress("testInteractiveEditsSaveAndDialogs: AboutDialog shown");
     maybeCapture(&about, QStringLiteral("about_dark.png"));
     about.close();
+    logTestProgress("testInteractiveEditsSaveAndDialogs: AboutDialog closed");
 
     QSettings().setValue(keys::kConfirmUnsaved, false);
+    logTestProgress("testInteractiveEditsSaveAndDialogs: before MainWindow close");
     win.close();
+    logTestProgress("testInteractiveEditsSaveAndDialogs: complete");
 }
 
 void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: begin");
     ThemeManager::instance().setThemeMode(ThemeMode::Dark);
     TranslationManager::instance().setLanguage(QStringLiteral("en"));
 
     MainWindow win;
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: MainWindow constructed");
     QVERIFY(showWidgetForTest(win));
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: MainWindow shown");
     QTest::qWait(60);
 
     auto* canvas = win.findChild<SpriteCanvasWidget*>();
@@ -212,6 +254,7 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
 
     // Zoom way in so the 64x64 sprite exceeds the viewport in both axes
     canvas->setZoomFactor(24.0);
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: zoom changed");
     QTest::qWait(50);
 
     QVERIFY2(hBar->isVisible(), "Expected horizontal scrollbar when zoomed to 24x");
@@ -224,6 +267,7 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
     vBar->setValue(0);
     QTest::qWait(30);
     QVERIFY(canvas->panOffset() != beforePan);
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: scrollbars and pan verified");
 
     // Custom FG/BG colors should NOT change the document palette until Save / Generate Palette
     const auto origPal = doc->sprite().palette;
@@ -234,6 +278,7 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
     QVERIFY(doc->hasCustomPrimaryColor());
     QVERIFY(doc->hasCustomSecondaryColor());
     QCOMPARE(doc->sprite().palette, origPal);
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: custom colors verified");
 
     maybeCapture(&win, QStringLiteral("main_zoom_scroll_dark.png"));
 
@@ -241,10 +286,29 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
     doc->regeneratePaletteFromContent(true);
     QVERIFY(!doc->hasCustomPrimaryColor());
     QVERIFY(!doc->hasCustomSecondaryColor());
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: palette regeneration verified");
 
     QSettings().setValue(keys::kConfirmUnsaved, false);
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: before MainWindow close");
     win.close();
+    logTestProgress("testZoomedCanvasScrollbarsAndCustomColors: complete");
 }
 
-QTEST_MAIN(TestGui)
+int main(int argc, char* argv[]) {
+    const QByteArray qpaPlatform = qgetenv("QT_QPA_PLATFORM");
+    std::fprintf(stderr, "[test_gui] main: before QApplication (QT_QPA_PLATFORM=%s)\n",
+                 qpaPlatform.constData());
+    std::fflush(stderr);
+
+    QApplication app(argc, argv);
+    logTestProgress("main: QApplication constructed");
+
+    TestGui test;
+    logTestProgress("main: TestGui instance constructed");
+    logTestProgress("main: before QTest::qExec");
+    const int result = QTest::qExec(&test, argc, argv);
+    logTestProgress("main: QTest::qExec returned");
+    return result;
+}
+
 #include "test_gui.moc"
