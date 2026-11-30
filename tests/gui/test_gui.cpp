@@ -112,9 +112,9 @@ void TestGui::testWorkspaceDocksFitAndThemes() {
     logTestProgress("testWorkspaceDocksFitAndThemes: MainWindow shown");
     QTest::qWait(60);
 
-    // Verify all 5 docks exist and are visible    logTestProgress("testWorkspaceDocksFitAndThemes: initial wait complete");
+    logTestProgress("testWorkspaceDocksFitAndThemes: initial wait complete");
 
-
+    // Verify all 5 docks exist and are visible.
     const auto docks = win.findChildren<QDockWidget*>();
     QVERIFY(docks.size() >= 5);
     for (auto* d : docks) {
@@ -122,15 +122,38 @@ void TestGui::testWorkspaceDocksFitAndThemes() {
     }
     logTestProgress("testWorkspaceDocksFitAndThemes: docks verified");
 
-    // Verify menus and toolbar
-    QVERIFY(win.menuBar()->actions().size() == 11);
-    QVERIFY(win.findChild<QToolBar*>() != nullptr);
+    // Collect all layout values before asserting so a failed check still leaves
+    // enough information in the CI log to identify the failing condition.
+    const int menuActionCount = win.menuBar()->actions().size();
+    auto* toolBar = win.findChild<QToolBar*>();
+    auto* canvas = win.findChild<SpriteCanvasWidget*>();
+    const QSize canvasSize = canvas ? canvas->size() : QSize();
+    const double initialZoom = canvas ? canvas->zoomFactor() : 0.0;
+    std::fprintf(stderr,
+                 "[test_gui] initial layout: menu_actions=%d toolbar=%s canvas=%s "
+                 "canvas_size=%dx%d initial_zoom=%.3f\n",
+                 menuActionCount,
+                 toolBar ? "present" : "missing",
+                 canvas ? "present" : "missing",
+                 canvasSize.width(), canvasSize.height(), initialZoom);
+    std::fflush(stderr);
+
+    QVERIFY2(menuActionCount == 11,
+             qPrintable(QStringLiteral("Expected 11 top-level menu actions, got %1")
+                            .arg(menuActionCount)));
+    logTestProgress("testWorkspaceDocksFitAndThemes: menu bar verified");
+
+    QVERIFY2(toolBar != nullptr, "MainWindow has no QToolBar");
+    logTestProgress("testWorkspaceDocksFitAndThemes: toolbar verified");
 
     // Verify canvas fitted initial 64x64 sprite cleanly (not stuck at tiny 50%)
-    auto* canvas = win.findChild<SpriteCanvasWidget*>();
-    QVERIFY(canvas != nullptr);
-    QVERIFY2(canvas->zoomFactor() >= 4.0,
-             qPrintable(QStringLiteral("Expected initial zoom >= 4.0, got %1").arg(canvas->zoomFactor())));
+    QVERIFY2(canvas != nullptr, "MainWindow has no SpriteCanvasWidget");
+    logTestProgress("testWorkspaceDocksFitAndThemes: canvas found");
+    QVERIFY2(initialZoom >= 4.0,
+             qPrintable(QStringLiteral("Expected initial zoom >= 4.0, got %1 (canvas size %2x%3)")
+                            .arg(initialZoom)
+                            .arg(canvasSize.width())
+                            .arg(canvasSize.height())));
     logTestProgress("testWorkspaceDocksFitAndThemes: canvas layout verified");
 
     // Populate 3 visually rich frames on the active document
