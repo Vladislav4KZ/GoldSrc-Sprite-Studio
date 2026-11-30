@@ -14,6 +14,7 @@
 #include <QToolBar>
 #include <QToolButton>
 
+#include "app/Application.h"
 #include "app/SettingsKeys.h"
 #include "core/document/SpriteDocument.h"
 #include "editor/canvas/SpriteCanvasWidget.h"
@@ -87,7 +88,13 @@ private slots:
 void TestGui::initTestCase() {
     logTestProgress("initTestCase: begin");
     QStandardPaths::setTestModeEnabled(true);
-    QSettings().clear();
+    QSettings settings;
+    QVERIFY2(settings.status() == QSettings::NoError,
+             qPrintable(QStringLiteral("QSettings unavailable: %1").arg(settings.fileName())));
+    settings.clear();
+    settings.sync();
+    QVERIFY2(settings.status() == QSettings::NoError,
+             qPrintable(QStringLiteral("Failed to initialize test settings: %1").arg(settings.fileName())));
     logTestProgress("initTestCase: settings cleared");
     TranslationManager::instance().initialize();
     logTestProgress("initTestCase: translations initialized");
@@ -295,12 +302,25 @@ void TestGui::testZoomedCanvasScrollbarsAndCustomColors() {
 }
 
 int main(int argc, char* argv[]) {
+    // Keep QtTest's stdout output visible when CTest captures it in CI.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+
+    // Use an isolated INI settings store so the tests never touch user settings.
+    QTemporaryDir settingsDir;
+    if (!settingsDir.isValid()) {
+        logTestProgress("main: failed to create temporary settings directory");
+        return 1;
+    }
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+
     const QByteArray qpaPlatform = qgetenv("QT_QPA_PLATFORM");
     std::fprintf(stderr, "[test_gui] main: before QApplication (QT_QPA_PLATFORM=%s)\n",
                  qpaPlatform.constData());
     std::fflush(stderr);
 
-    QApplication app(argc, argv);
+    // Match the application identity used by the production executable.
+    gss::Application app(argc, argv);
     logTestProgress("main: QApplication constructed");
 
     TestGui test;
